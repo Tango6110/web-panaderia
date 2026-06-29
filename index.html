@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panadería Santa Cruz - Pedidos Avanzados</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; padding: 15px; background-color: #f3f4f6; color: #1f2937; }
+        .container { max-width: 500px; margin: 0 auto; background: white; padding: 20px; border-radius: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        h1 { text-align: center; color: #b45309; margin-bottom: 5px; font-size: 26px; }
+        .sub { text-align: center; color: #6b7280; font-size: 14px; margin-bottom: 20px; }
+        
+        /* Contenedor de Buscador por Selectores */
+        .selector-box { background: #f9fafb; border: 1px solid #e5e7eb; padding: 15px; border-radius: 12px; margin-bottom: 20px; }
+        .form-group { margin-bottom: 12px; }
+        label { display: block; font-weight: 600; margin-bottom: 5px; font-size: 14px; color: #374151; }
+        select, input[type="text"], input[type="number"] { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; box-sizing: border-box; font-size: 14px; background-color: white; }
+        
+        /* Ficha Dinámica del Producto Seleccionado */
+        .visor-producto { display: none; background: white; border: 1px solid #b45309; border-radius: 12px; padding: 12px; gap: 15px; align-items: center; margin-top: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.02); }
+        .img-visor { width: 90px; height: 90px; border-radius: 8px; object-fit: cover; background-color: #f3f4f6; }
+        .info-visor { flex: 1; }
+        .btn-agregar-carro { background-color: #b45309; color: white; border: none; padding: 10px; border-radius: 8px; font-weight: bold; cursor: pointer; width: 100%; margin-top: 10px; transition: 0.2s; }
+        .btn-agregar-carro:hover { background-color: #92400e; }
+        
+        /* Carrito de Compras */
+        .carrito-box { margin-top: 25px; background: #fffbeb; border: 1px solid #fde68a; padding: 15px; border-radius: 12px; }
+        .item-carrito { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #fef3c7; font-size: 14px; }
+        .btn-quitar { background: #ef4444; color: white; border: none; padding: 4px 8px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        
+        /* Botón de Envío Finaal */
+        .btn-enviar { width: 100%; background-color: #10b981; color: white; border: none; padding: 14px; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 20px; box-shadow: 0 4px 6px rgba(16, 185, 129, 0.15); }
+        .btn-enviar:hover { background-color: #059669; }
+        #seccionDireccion { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Panadería Santa Cruz</h1>
+    <p class="sub">Pide Express • Selección por Categorías</p>
+
+    <div class="selector-box">
+        <div class="form-group">
+            <label>1. Elija el tipo de producto:</label>
+            <select id="cmbTipo" onchange="filtrarProductosPorCategoria()">
+                <option value="">-- Seleccione Categoría --</option>
+                <option value="1">🥖 1. Panadería</option>
+                <option value="2">🍰 2. Pastelería</option>
+                <option value="3">🥟 3. Empanadas</option>
+                <option value="4">🧀 4. Rotisería</option>
+                <option value="5">🥤 5. Bebidas</option>
+                <option value="6">⚡ 6. Energéticas</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>2. Seleccione el producto:</label>
+            <select id="cmbProducto" onchange="mostrarFichaProducto()" disabled>
+                <option value="">-- Primero elija una categoría --</option>
+            </select>
+        </div>
+
+        <div id="visor" class="visor-producto">
+            <img id="imgVisor" src="" class="img-visor">
+            <div class="info-visor">
+                <h4 id="txtVisorNombre" style="margin:0 0 5px 0; font-size: 16px;"></h4>
+                <p style="margin:0; color:#b45309; font-weight:bold;">Precio: $<span id="txtVisorPrecio"></span> / <span id="txtVisorUnidad"></span></p>
+                
+                <div style="margin-top: 8px; display:flex; gap: 10px; align-items:center;">
+                    <label style="margin:0; font-size:12px;">Cantidad:</label>
+                    <input type="number" id="txtCantidad" value="1" min="1" style="width:70px; padding:5px;">
+                </div>
+                <button class="btn-agregar-carro" onclick="agregarSeleccionAlCarro()">🛒 Añadir al Pedido</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="carrito-box">
+        <h4 style="margin-top:0; color:#78350f; border-bottom: 1px solid #fef3c7; padding-bottom: 6px;">Tu Carrito de Compras</h4>
+        <div id="itemsCarrito">El carrito está vacío.</div>
+        <p style="text-align: right; font-weight: bold; font-size: 16px; color:#78350f; margin-top:10px;">
+            Subtotal: $<span id="lblSubtotal">0</span>
+        </p>
+    </div>
+
+    <div class="form-group" style="margin-top:20px;">
+        <label>Tu Nombre y Apellido:</label>
+        <input type="text" id="txtNombre" placeholder="Ej: Juan Pérez">
+    </div>
+    <div class="form-group">
+        <label>Teléfono de Contacto:</label>
+        <input type="text" id="txtTelefono" placeholder="Ej: 912345678">
+    </div>
+    <div class="form-group">
+        <label>¿Cómo deseas recibirlo?</label>
+        <div style="display:flex; gap:15px; margin: 5px 0;">
+            <label><input type="radio" name="rbModalidad" value="retiro" checked onclick="alternarDireccion()"> Retiro en Local</label>
+            <label><input type="radio" name="rbModalidad" value="delivery" onclick="alternarDireccion()"> Delivery</label>
+        </div>
+    </div>
+    <div class="form-group" id="seccionDireccion">
+        <label>Dirección de Envío:</label>
+        <input type="text" id="txtDireccion" placeholder="Dirección en Santa Cruz">
+    </div>
+
+    <button class="btn-enviar" onclick="procesarPedidoYDespacho()">🔥 CONFIRMAR PEDIDO</button>
+</div>
+
+<script>
+    // REEMPLACE ESTAS DOS CONSTANTES CON LAS LLAVES DE SU PROPIO PROYECTO
+    const SUPABASE_URL = "https://bzababetnhqkkemvbpze.supabase.co";
+    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ6YWJhYmV0bmhxa2tlbXZicHplIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NjUxOTQsImV4cCI6MjA5ODI0MTE5NH0.eRT8HgoLmybKz1McDeeVeOdGYil32T0-yx3AR8a-veA";
+    const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let baseProductosBD = []; // Almacén global del catálogo descargado
+    let carritoProductos = [];
+
+    // Descarga automática al cargar la página
+    async function descargarCatalogoDesdeNube() {
+        try {
+            const { data, error } = await _supabase
+                .from('productos')
+                .select('*')
+                .eq('activo', true);
+            if (error) throw error;
+            baseProductosBD = data;
+            console.log("Catálogo sincronizado exitosamente:", baseProductosBD);
+        } catch (err) {
+            console.error("Error cargando catálogo:", err);
+            alert("Error de conexión al cargar productos.");
+        }
+    }
+
+    // Lógica de filtrado del combo dependiente
+    function filtrarProductosPorCategoria() {
+        const tipoSeleccionado = document.getElementById('cmbTipo').value;
+        const cmbProd = document.getElementById('cmbProducto');
+        const visor = document.getElementById('visor');
+        
+        visor.style.display = 'none';
+        cmbProd.innerHTML = '<option value="">-- Seleccione Producto --</option>';
+        
+        if (!tipoSeleccionado) {
+            cmbProd.disabled = true;
+            return;
+        }
+
+        // Filtra usando la columna 'categoria' (varchar de su base de datos)
+        const filtrados = baseProductosBD.filter(p => p.categoria == tipoSeleccionado);
+        
+        if(filtrados.length === 0) {
+            cmbProd.innerHTML = '<option value="">Sin stock en esta categoría</option>';
+            cmbProd.disabled = true;
+            return;
+        }
+
+        filtrados.forEach(p => {
+            cmbProd.innerHTML += `<option value="${p.id}">${p.nombre} (${p.unidad})</option>`;
+        });
+        
+        cmbProd.disabled = false;
+    }
+
+    // Muestra la ficha flotante (Visor) con la imagen de Supabase Storage
+    function mostrarFichaProducto() {
+        const idProd = document.getElementById('cmbProducto').value;
+        const visor = document.getElementById('visor');
+        
+        if (!idProd) {
+            visor.style.display = 'none';
+            return;
+        }
+
+        const prod = baseProductosBD.find(p => p.id == idProd);
+        
+        document.getElementById('imgVisor').src = prod.imagen_url || '';
+        document.getElementById('txtVisorNombre').innerText = prod.nombre;
+        document.getElementById('txtVisorPrecio').innerText = intlCl(prod.precio);
+        document.getElementById('txtVisorUnidad').innerText = prod.unidad;
+        document.getElementById('txtCantidad').value = 1;
+        
+        visor.style.display = 'flex';
+    }
+
+    // Agrega el ítem estructurado al array del carro
+    function agregarSeleccionAlCarro() {
+        const idProd = document.getElementById('cmbProducto').value;
+        const cantidadInput = parseInt(document.getElementById('txtCantidad').value);
+        
+        if (!idProd || cantidadInput <= 0) return;
+
+        const prod = baseProductosBD.find(p => p.id == idProd);
+        let existe = carritoProductos.find(item => item.id == idProd);
+
+        if (existe) {
+            existe.cantidad += cantidadInput;
+        } else {
+            carritoProductos.push({
+                id: prod.id,
+                codigo: prod.codigo_producto,
+                nombre: prod.nombre,
+                unidad: prod.unidad, 
+                precio: prod.precio,
+                cantidad: cantidadInput
+            });
+        }
+        
+        // Resetear selectores para dejar la interfaz lista para una nueva selección
+        document.getElementById('visor').style.display = 'none';
+        document.getElementById('cmbProducto').value = "";
+        document.getElementById('cmbTipo').value = "";
+        document.getElementById('cmbProducto').disabled = true;
+
+        actualizarInterfazCarrito();
+    }
+
+    function quitarDelCarro(id) {
+        carritoProductos = carritoProductos.filter(item => item.id != id);
+        actualizarInterfazCarrito();
+    }
+
+    function actualizarInterfazCarrito() {
+        const caja = document.getElementById('itemsCarrito');
+        const lblSub = document.getElementById('lblSubtotal');
+        
+        if (carritoProductos.length === 0) {
+            caja.innerHTML = "El carrito está vacío.";
+            lblSub.innerText = "0";
+            return;
+        }
+
+        caja.innerHTML = "";
+        let subtotal = 0;
+        
+        carritoProductos.forEach(item => {
+            let itemTotal = item.precio * item.cantidad;
+            subtotal += itemTotal;
+            caja.innerHTML += `
+                <div class="item-carrito">
+                    <div>
+                        <strong>${item.nombre}</strong> (${item.unidad})<br>
+                        <span style="color:#6b7280">${item.cantidad} x $${item.precio} = <b>$${itemTotal}</b></span>
+                    </div>
+                    <button class="btn-quitar" onclick="quitarDelCarro(${item.id})">✕</button>
+                </div>
+            `;
+        });
+        lblSub.innerText = subtotal.toLocaleString('es-CL');
+    }
+
+    function alternarDireccion() {
+        const mod = document.querySelector('input[name="rbModalidad"]:checked').value;
+        document.getElementById('seccionDireccion').style.display = (mod === 'delivery') ? 'block' : 'none';
+    }
+
+    function intlCl(val) { return parseInt(val).toLocaleString('es-CL'); }
+
+    // Procesamiento y envío unificado a Supabase y WhatsApp
+    async function procesarPedidoYDespacho() {
+        const nombre = document.getElementById('txtNombre').value.trim();
+        const fono = document.getElementById('txtTelefono').value.trim();
+        const modalidad = document.querySelector('input[name="rbModalidad"]:checked').value;
+        const direccion = document.getElementById('txtDireccion').value.trim();
+
+        if (carritoProductos.length === 0) {
+            alert("El carrito está vacío. Agregue productos antes de confirmar.");
+            return;
+        }
+        if (!nombre || !fono || (modalidad === 'delivery' && !direccion)) {
+            alert("Por favor rellene todos los datos de contacto.");
+            return;
+        }
+
+        let subtotal = 0;
+        carritoProductos.forEach(i => subtotal += (i.precio * i.cantidad));
+
+        // 🛑 VALIDACIÓN ESTRATÉGICA DE LOS $8.000
+        if (modalidad === 'delivery' && subtotal < 8000) {
+            alert("¡Monto Mínimo No Alcanzado! El despacho a domicilio exige un consumo mínimo de $8.000 en productos. Tu total es de $" + intlCl(subtotal) + ". Agrega más cosas al carro o cambia a Retiro.");
+            return;
+        }
+
+        let envio = (modalidad === 'delivery') ? 1500 : 0;
+        let total = subtotal + envio;
+
+        // Construcción atómica del Payload en formato compatible con el script de Python
+        const payload = {
+            cliente: nombre, 
+            telefono: fono,
+            direccion: (modalidad === 'delivery') ? direccion : 'Retiro en Local',
+            modalidad: modalidad, 
+            items: carritoProductos,
+            subtotal: subtotal, 
+            costo_envio: envio, 
+            total: total, 
+            estado: 'Pendiente'
+        };
+
+        try {
+            const { error } = await _supabase.from('pedidos_nuevos').insert([payload]);
+            if (error) throw error;
+
+            // Preparación del mensaje ordenado para el WhatsApp del local
+            let wsTxt = `*NUEVO PEDIDO PANADERÍA*%0A*Cliente:* ${nombre}%0A*Modalidad:* ${modalidad.toUpperCase()}%0A-----------------------------%0A`;
+            carritoProductos.forEach(i => {
+                wsTxt += `${i.cantidad} ${i.unidad}(s) x ${i.nombre} ($${i.precio * i.cantidad})%0A`;
+            });
+            wsTxt += `-----------------------------%0A*Total a Pagar:* $${total}%0A_Pedido ingresado al sistema central e impreso en cocina._`;
+
+            // Redirección directa (Cambiar el número por el del dueño en producción)
+            window.open(`https://wa.me/56912345678?text=${wsTxt}`, '_blank');
+            
+            alert("¡Pedido enviado con éxito e ingresado al sistema central!");
+            
+            // Limpieza del carro y formulario
+            carritoProductos = [];
+            actualizarInterfazCarrito();
+            document.getElementById('txtNombre').value = "";
+            document.getElementById('txtTelefono').value = "";
+            document.getElementById('txtDireccion').value = "";
+        } catch (err) {
+            console.error(err);
+            alert("Tuvimos un error al procesar el pedido en el servidor.");
+        }
+    }
+
+    // Sincronizar catálogo apenas abra la ventana
+    window.onload = async () => {
+        await descargarCatalogoDesdeNube();
+    };
+</script>
+</body>
+</html>
